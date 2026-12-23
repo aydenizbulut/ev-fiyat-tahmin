@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Konut Değerleme · Ev Fiyatı Tahmini</title>
+  <meta name="description" content="Makine öğrenmesi ile tahmini ev fiyatı hesaplama">
+  <style>
+    :root {
+      --zemin: #f6f1e8; --kart: #fffdf9; --cizgi: #e7dccb; --yazi: #1f2a24; --soluk: #6b6a5e;
+      --ana: #1f5135; --ana-acik: #e3efe6; --vurgu: #c4572f; --vurgu-acik: #f8e4da;
+      --hata: #a8321f; --hata-zemin: #fbe9e4; --golge: 0 1px 2px rgba(31,42,36,.05), 0 12px 32px rgba(31,42,36,.07);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --zemin: #121714; --kart: #1a211d; --cizgi: #2c3630; --yazi: #ecebe4; --soluk: #a3a596;
+        --ana: #7cc49a; --ana-acik: #1f3328; --vurgu: #ee8a62; --vurgu-acik: #3a2419;
+        --hata: #f2a08c; --hata-zemin: #3a1f19; --golge: 0 12px 32px rgba(0,0,0,.35);
+      }
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; background: var(--zemin); color: var(--yazi);
+           font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+           line-height: 1.45; }
+    .sayi { font-variant-numeric: tabular-nums; }
+    .kap { max-width: 1040px; margin: 0 auto; padding: 32px 16px 24px; }
+
+    /* Baslik */
+    header { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; }
+    .logo { width: 44px; height: 44px; border-radius: 12px; background: var(--ana); display: grid;
+            place-items: center; flex: none; }
+    .logo svg { width: 24px; height: 24px; }
+    header h1 { margin: 0; font-size: 1.35rem; letter-spacing: -.01em; }
+    header p { margin: 2px 0 0; color: var(--soluk); font-size: .92rem; }
+    .rozet { margin-left: auto; font-size: .75rem; color: var(--ana); background: var(--ana-acik);
+             padding: 6px 10px; border-radius: 999px; white-space: nowrap; }
+
+    .izgara { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; align-items: start; }
+    .kart { background: var(--kart); border: 1px solid var(--cizgi); border-radius: 18px;
+            padding: 24px; box-shadow: var(--golge); }
+    .kart h2 { margin: 0 0 16px; font-size: .78rem; text-transform: uppercase; letter-spacing: .08em;
+               color: var(--soluk); font-weight: 600; }
+
+    /* Form */
+    label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: 6px; }
+    label small { font-weight: 400; color: var(--soluk); }
+    .alan-kutu { display: flex; align-items: baseline; gap: 8px; border: 1px solid var(--cizgi);
+                 border-radius: 12px; padding: 6px 14px; background: var(--zemin); }
+    .alan-kutu:focus-within, input.kucuk:focus { border-color: var(--ana); outline: 3px solid var(--ana-acik); }
+    .alan-kutu input { border: 0; background: transparent; color: var(--yazi); font-size: 2rem; font-weight: 700;
+                       width: 100%; min-width: 0; padding: 4px 0; outline: none; font-variant-numeric: tabular-nums; }
+    .alan-kutu span { color: var(--soluk); font-weight: 600; }
+    input[type=range] { width: 100%; margin: 14px 0 4px; accent-color: var(--ana); }
+    .olcek { display: flex; justify-content: space-between; font-size: .75rem; color: var(--soluk); }
+    .hazir { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 20px; }
+    .hazir button { border: 1px solid var(--cizgi); background: transparent; color: var(--yazi);
+                    padding: 7px 12px; border-radius: 999px; font-size: .85rem; cursor: pointer; }
+    .hazir button:hover { border-color: var(--ana); color: var(--ana); }
+    .hazir button b { font-weight: 700; }
+    .ikili { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .ikili > div { display: flex; flex-direction: column; justify-content: flex-end; }
+    input.kucuk { width: 100%; padding: 11px 12px; font-size: 1rem; border: 1px solid var(--cizgi);
+                  border-radius: 10px; background: var(--zemin); color: var(--yazi); }
+    .ana-buton { width: 100%; margin-top: 20px; padding: 14px; font-size: 1rem; font-weight: 600; border: 0;
+                 border-radius: 12px; background: var(--ana); color: var(--kart); cursor: pointer; }
+    .ana-buton:hover { filter: brightness(1.08); }
+    .js .ana-buton { display: none; }  /* JS varken hesaplama anlik; buton sadece yedek */
+    .ipucu { margin: 12px 0 0; font-size: .8rem; color: var(--soluk); }
+
+    /* Sonuc */
+    .bos { text-align: center; padding: 48px 12px; color: var(--soluk); }
+    .bos svg { width: 56px; height: 56px; margin-bottom: 8px; opacity: .55; }
+    .fiyat-etiket { color: var(--soluk); font-size: .9rem; }
+    .fiyat { font-size: clamp(2.2rem, 6vw, 3.2rem); font-weight: 800; letter-spacing: -.02em; color: var(--ana);
+             margin: 2px 0 4px; line-height: 1.1; }
+    .ozet { color: var(--soluk); font-size: .92rem; }
+    .kutucuklar { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0; }
+    .kutucuk { background: var(--zemin); border-radius: 12px; padding: 12px 14px; }
+    .kutucuk div { font-size: .78rem; color: var(--soluk); }
+    .kutucuk strong { font-size: 1.05rem; }
+
+    .karsilastir { margin: 4px 0 22px; }
+    .karsilastir p { margin: 0 0 8px; font-size: .9rem; }
+    .serit { position: relative; height: 10px; border-radius: 999px;
+             background: linear-gradient(90deg, var(--ana-acik), var(--ana)); }
+    .imlec { position: absolute; top: 50%; width: 18px; height: 18px; border-radius: 50%;
+             background: var(--vurgu); border: 3px solid var(--kart); transform: translate(-50%, -50%);
+             transition: left .4s ease; }
+    .serit-etiket { display: flex; justify-content: space-between; font-size: .72rem; color: var(--soluk); margin-top: 6px; }
+
+    .dokum h3 { font-size: .9rem; margin: 0 0 10px; }
+    .kalem { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 10px; align-items: center;
+             padding: 7px 0; border-top: 1px dashed var(--cizgi); font-size: .88rem; }
+    .kalem small { display: block; color: var(--soluk); font-size: .74rem; }
+    .cubuk { height: 8px; border-radius: 999px; background: var(--zemin); overflow: hidden; }
+    .cubuk i { display: block; height: 100%; border-radius: 999px; background: var(--ana); transition: width .4s ease; }
+    .cubuk i.eksi { background: var(--vurgu); }
+    .kalem .tutar { text-align: right; font-weight: 600; white-space: nowrap; }
+    .kalem .tutar.eksi { color: var(--vurgu); }
+
+    .hata { padding: 12px 14px; border-radius: 12px; background: var(--hata-zemin); color: var(--hata); font-size: .92rem; }
+    .notlar { margin: 16px 0 0; padding: 0; list-style: none; font-size: .8rem; color: var(--soluk); }
+    .notlar li::before { content: "ℹ "; }
+
+    .gecmis { margin-top: 20px; }
+    .gecmis ul { list-style: none; margin: 0; padding: 0; }
+    .gecmis li button { width: 100%; display: flex; justify-content: space-between; gap: 12px; text-align: left;
+                        background: none; border: 0; border-top: 1px solid var(--cizgi); padding: 10px 0;
+                        color: var(--yazi); font-size: .88rem; cursor: pointer; }
+    .gecmis li button:hover { color: var(--ana); }
+    .gecmis li span:last-child { font-weight: 600; }
+    .gecmis-bas { display: flex; justify-content: space-between; align-items: center; }
+    .gecmis-bas button { background: none; border: 0; color: var(--soluk); font-size: .78rem; cursor: pointer; }
+
+    footer { margin-top: 28px; text-align: center; font-size: .75rem; color: var(--soluk); }
+    footer b { color: var(--yazi); font-weight: 600; }
+    [hidden] { display: none !important; }
+
+    @media (max-width: 800px) {
+      .izgara { grid-template-columns: 1fr; }
+      .rozet { display: none; }
+      .kalem { grid-template-columns: 90px minmax(0, 1fr) auto; }
+    }
+  </style>
+</head>
+<body>
+<div class="kap">
+  <header>
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--kart)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>
+      </svg>
+    </div>
+    <div>
+      <h1>Konut Değerleme</h1>
+      <p>Makine öğrenmesi ile tahmini ev fiyatı</p>
+    </div>
+    <span class="rozet">R² {{ metrics.r2 }} · Lineer Regresyon</span>
+  </header>
+
+  <div class="izgara">
+    <!-- SOL: GIRIS -->
+    <form class="kart" id="form" method="post" action="/" novalidate>
+      <h2>Ev bilgileri</h2>
+      <label for="alan">Brüt alan</label>
+      <div class="alan-kutu">
+        <input id="alan" name="alan" type="number" inputmode="decimal" step="any" min="20" max="1000"
+               placeholder="120" value="{{ form.alan }}" autofocus aria-describedby="alan-olcek">
+        <span>m²</span>
+      </div>
+      <input id="kaydirici" type="range" min="20" max="400" step="5" value="{{ form.alan or 120 }}" aria-label="Alan kaydırıcısı">
+      <div class="olcek" id="alan-olcek"><span>20 m²</span><span>400 m²</span></div>
+
+      <div class="hazir" aria-label="Hazır seçenekler">
+        <button type="button" data-alan="65" data-oda="2"><b>1+1</b> · 65 m²</button>
+        <button type="button" data-alan="95" data-oda="3"><b>2+1</b> · 95 m²</button>
+        <button type="button" data-alan="130" data-oda="4"><b>3+1</b> · 130 m²</button>
+        <button type="button" data-alan="180" data-oda="5"><b>4+1</b> · 180 m²</button>
+      </div>
+
+      <div class="ikili">
+        <div>
+          <label for="oda">Oda sayısı <small>(salon dahil)</small></label>
+          <input class="kucuk" id="oda" name="oda" type="number" min="1" max="10" step="1"
+                 placeholder="Otomatik" value="{{ form.oda }}">
+        </div>
+        <div>
+          <label for="yas">Bina yaşı <small>(yıl)</small></label>
+          <input class="kucuk" id="yas" name="yas" type="number" min="0" max="100" step="1"
+                 placeholder="10" value="{{ form.yas }}">
+        </div>
+      </div>
+      <button class="ana-buton" type="submit">Fiyatı Hesapla</button>
+      <p class="ipucu">Oda sayısı ve bina yaşı opsiyoneldir; boş bırakılırsa makul varsayılanlar kullanılır.</p>
+    </form>
+
+    <!-- SAG: SONUC -->
+    <section class="kart" aria-live="polite">
+      <h2>Değerleme raporu</h2>
+
+      <div id="hata" class="hata" {% if not hata %}hidden{% endif %}>⚠ <span id="hata-metin">{{ hata or "" }}</span></div>
+
+      <div id="bos" class="bos" {% if sonuc or hata %}hidden{% endif %}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>
+        </svg>
+        <div>Alanı girin; tahmini değer anında burada görünsün.</div>
+      </div>
+
+      <div id="sonuc" {% if not sonuc %}hidden{% endif %}>
+        <div class="fiyat-etiket">Tahmini piyasa değeri</div>
+        <div class="fiyat sayi" id="fiyat">{{ sonuc.fiyat_tl if sonuc else "" }}</div>
+        <div class="ozet" id="ozet">{{ sonuc.ozet if sonuc else "" }}</div>
+
+        <div class="kutucuklar">
+          <div class="kutucuk"><div>%90 olası aralık</div>
+            <strong class="sayi" id="aralik">{% if sonuc %}{{ sonuc.alt_tl }} – {{ sonuc.ust_tl }}{% endif %}</strong></div>
+          <div class="kutucuk"><div>Metrekare fiyatı</div>
+            <strong class="sayi" id="m2">{{ sonuc.m2_tl if sonuc else "" }}</strong></div>
+        </div>
+
+        <div class="karsilastir">
+          <p id="yuzdelik-metin">{% if sonuc %}Veri setinde bu evden ucuz olanların oranı: <b>%{{ sonuc.yuzdelik }}</b>{% endif %}</p>
+          <div class="serit"><span class="imlec" id="imlec" style="left: {{ sonuc.yuzdelik if sonuc else 50 }}%"></span></div>
+          <div class="serit-etiket"><span>En ucuz</span><span>En pahalı</span></div>
+        </div>
+
+        <div class="dokum">
+          <h3>Fiyat nasıl oluştu?</h3>
+          <div id="kalemler">
+            {% if sonuc %}{% for x in sonuc.katkilar %}
+            <div class="kalem">
+              <div>{{ x.ad }}<small>{{ x.detay }}</small></div>
+              <div class="cubuk"><i class="{{ '' if x.pozitif else 'eksi' }}" style="width: {{ x.oran }}%"></i></div>
+              <div class="tutar sayi {{ '' if x.pozitif else 'eksi' }}">{{ x.tutar_tl }}</div>
+            </div>
+            {% endfor %}{% endif %}
+          </div>
+        </div>
+      </div>
+
+      <ul class="notlar" id="notlar">{% for n in notlar %}<li>{{ n }}</li>{% endfor %}</ul>
+
+      <div class="gecmis" id="gecmis" hidden>
+        <div class="gecmis-bas"><h2 style="margin:0 0 6px">Son hesaplamalar</h2>
+          <button type="button" id="gecmis-sil">Temizle</button></div>
+        <ul id="gecmis-liste"></ul>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    Model: <b>{{ metrics.model_adi }}</b> · R² skoru: <b>{{ metrics.r2 }}</b> ·
+    Ortalama hata (RMSE): <b>{{ rmse_tl }}</b> · {{ metrics.egitim_ornek + metrics.test_ornek }} örnek<br>
+    Temsili veri setiyle eğitilmiştir. Sonuçlar gerçek piyasa değeri değildir.
+  </footer>
+</div>
+
+<script>
+(function () {
+  document.documentElement.classList.add("js");
+  const $ = (id) => document.getElementById(id);
+  const form = $("form"), alan = $("alan"), kaydirici = $("kaydirici"), oda = $("oda"), yas = $("yas");
+  const GECMIS_ANAHTAR = "ev-fiyat-gecmis";
+  let istekNo = 0, bekleme = null, kayitBekleme = null, sonFiyat = 0;
+
+  // --- Anlik hesaplama ---
+  function planla(gecikme = 250) {
+    clearTimeout(bekleme);
+    bekleme = setTimeout(hesapla, gecikme);
+  }
+
+  async function hesapla() {
+    if (alan.value.trim() === "") { durum("bos"); return; }
+    const no = ++istekNo;
+    try {
+      const yanit = await fetch("/api/tahmin", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ alan: alan.value, oda: oda.value, yas: yas.value })
+      });
+      const veri = await yanit.json();
+      if (no !== istekNo) return;  // Eski istegin cevabi geldiyse yoksay
+      if (!veri.ok) { durum("hata", veri.hata); return; }
+      ciz(veri.sonuc, veri.notlar);
+      clearTimeout(kayitBekleme);
+      kayitBekleme = setTimeout(() => gecmiseEkle(veri.sonuc), 1500);
+    } catch (e) {
+      if (no === istekNo) durum("hata", "Sunucuya ulaşılamadı. Lütfen tekrar deneyin.");
+    }
+  }
+
+  function durum(tur, mesaj) {
+    $("bos").hidden = tur !== "bos";
+    $("hata").hidden = tur !== "hata";
+    $("sonuc").hidden = tur !== "sonuc";
+    if (tur !== "sonuc") $("notlar").replaceChildren();
+    if (tur === "hata") $("hata-metin").textContent = mesaj;
+  }
+
+  function ciz(s, notlar) {
+    durum("sonuc");
+    sayac($("fiyat"), sonFiyat, s.fiyat);
+    sonFiyat = s.fiyat;
+    $("ozet").textContent = s.ozet;
+    $("aralik").textContent = s.alt_tl + " – " + s.ust_tl;
+    $("m2").textContent = s.m2_tl;
+    const y = $("yuzdelik-metin");
+    y.replaceChildren("Veri setinde bu evden ucuz olanların oranı: ", Object.assign(document.createElement("b"), { textContent: "%" + s.yuzdelik }));
+    $("imlec").style.left = Math.min(Math.max(s.yuzdelik, 2), 98) + "%";
+
+    $("kalemler").replaceChildren(...s.katkilar.map((x) => {
+      const satir = document.createElement("div"); satir.className = "kalem";
+      const ad = document.createElement("div"); ad.textContent = x.ad;
+      const d = document.createElement("small"); d.textContent = x.detay; ad.append(d);
+      const cubuk = document.createElement("div"); cubuk.className = "cubuk";
+      const i = document.createElement("i"); i.style.width = x.oran + "%"; if (!x.pozitif) i.className = "eksi";
+      cubuk.append(i);
+      const t = document.createElement("div"); t.className = "tutar sayi" + (x.pozitif ? "" : " eksi"); t.textContent = x.tutar_tl;
+      satir.append(ad, cubuk, t);
+      return satir;
+    }));
+    $("notlar").replaceChildren(...notlar.map((n) => Object.assign(document.createElement("li"), { textContent: n })));
+  }
+
+  // Fiyat rakaminin yumusak gecisle degismesi
+  const bicim = new Intl.NumberFormat("tr-TR");
+  function sayac(el, bas, son) {
+    const sure = 450, t0 = performance.now();
+    if (!bas || matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = bicim.format(son) + " TL"; return; }
+    (function adim(t) {
+      const p = Math.min((t - t0) / sure, 1), e = 1 - Math.pow(1 - p, 3);
+      el.textContent = bicim.format(Math.round(bas + (son - bas) * e)) + " TL";
+      if (p < 1) requestAnimationFrame(adim);
+    })(t0);
+  }
+
+  // --- Girdi baglantilari ---
+  alan.addEventListener("input", () => {
+    const v = parseFloat(alan.value.replace(",", "."));
+    if (!isNaN(v)) kaydirici.value = Math.min(Math.max(v, 20), 400);
+    planla();
+  });
+  kaydirici.addEventListener("input", () => { alan.value = kaydirici.value; planla(120); });
+  oda.addEventListener("input", () => planla());
+  yas.addEventListener("input", () => planla());
+  form.addEventListener("submit", (e) => { e.preventDefault(); hesapla(); });
+  document.querySelectorAll(".hazir button").forEach((b) => b.addEventListener("click", () => {
+    alan.value = b.dataset.alan; oda.value = b.dataset.oda; kaydirici.value = b.dataset.alan; hesapla();
+  }));
+
+  // --- Son hesaplamalar (yalnizca bu tarayicida saklanir) ---
+  function gecmisOku() { try { return JSON.parse(localStorage.getItem(GECMIS_ANAHTAR)) || []; } catch (e) { return []; } }
+  function gecmisYaz(l) { try { localStorage.setItem(GECMIS_ANAHTAR, JSON.stringify(l)); } catch (e) {} }
+  function gecmiseEkle(s) {
+    const anahtar = s.alan + "|" + s.oda + "|" + s.yas;
+    const liste = gecmisOku().filter((x) => x.anahtar !== anahtar);
+    liste.unshift({ anahtar, alan: s.alan, oda: s.oda, yas: s.yas, ozet: s.ozet, fiyat_tl: s.fiyat_tl });
+    gecmisYaz(liste.slice(0, 5)); gecmisCiz();
+  }
+  function gecmisCiz() {
+    const liste = gecmisOku();
+    $("gecmis").hidden = liste.length === 0;
+    $("gecmis-liste").replaceChildren(...liste.map((x) => {
+      const li = document.createElement("li"), b = document.createElement("button");
+      b.type = "button";
+      b.append(Object.assign(document.createElement("span"), { textContent: x.ozet }),
+               Object.assign(document.createElement("span"), { textContent: x.fiyat_tl }));
+      b.addEventListener("click", () => {
+        alan.value = x.alan; oda.value = x.oda; yas.value = x.yas;
+        kaydirici.value = Math.min(Math.max(x.alan, 20), 400); hesapla();
+      });
+      li.append(b); return li;
+    }));
+  }
+  $("gecmis-sil").addEventListener("click", () => { gecmisYaz([]); gecmisCiz(); });
+
+  gecmisCiz();
+  if (alan.value.trim() !== "") hesapla();
+})();
+</script>
+</body>
+</html>
