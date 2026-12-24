@@ -1,4 +1,4 @@
-# 🏠 Konut Değerleme: Ev Fiyatı Tahmini
+# 🏠 Aydeniz Ev Fiyat: Ev Fiyatı Tahmini
 
 Evin alanı (m²) girildiğinde **makine öğrenmesi** ile tahmini fiyatı TL cinsinden gösteren tek sayfalık web uygulaması.
 Uygulama **Docker** imajı olarak paketlenip **Render** bulut platformunda yayınlanmıştır.
