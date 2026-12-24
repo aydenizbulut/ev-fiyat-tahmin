@@ -47,7 +47,7 @@
     label small { font-weight: 400; color: var(--soluk); }
     .alan-kutu { display: flex; align-items: baseline; gap: 8px; border: 1px solid var(--cizgi);
                  border-radius: 12px; padding: 6px 14px; background: var(--zemin); }
-    .alan-kutu:focus-within, input.kucuk:focus { border-color: var(--ana); outline: 3px solid var(--ana-acik); }
+    .alan-kutu:focus-within, input.kucuk:focus, select.kucuk:focus { border-color: var(--ana); outline: 3px solid var(--ana-acik); }
     .alan-kutu input { border: 0; background: transparent; color: var(--yazi); font-size: 2rem; font-weight: 700;
                        width: 100%; min-width: 0; padding: 4px 0; outline: none; font-variant-numeric: tabular-nums; }
     .alan-kutu span { color: var(--soluk); font-weight: 600; }
@@ -58,9 +58,25 @@
                     padding: 7px 12px; border-radius: 999px; font-size: .85rem; cursor: pointer; }
     .hazir button:hover { border-color: var(--ana); color: var(--ana); }
     .hazir button b { font-weight: 700; }
+    .tur-sec { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 18px;
+               background: var(--zemin); border: 1px solid var(--cizgi); border-radius: 12px; }
+    .tur-sec input { position: absolute; opacity: 0; pointer-events: none; }
+    .tur-sec label { margin: 0; text-align: center; padding: 9px 0; border-radius: 9px; cursor: pointer;
+                     color: var(--soluk); font-size: .92rem; }
+    .tur-sec input:checked + label { background: var(--ana); color: var(--kart); }
+    .tur-sec input:focus-visible + label { outline: 3px solid var(--ana-acik); }
+    select.kucuk { appearance: none; cursor: pointer; padding-right: 34px;
+                   background-image: linear-gradient(45deg, transparent 50%, var(--soluk) 50%),
+                                     linear-gradient(135deg, var(--soluk) 50%, transparent 50%);
+                   background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%;
+                   background-size: 5px 5px; background-repeat: no-repeat; }
+    .sehir-kutu { margin-bottom: 18px; }
+    .kutucuk.genis { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+                     background: var(--vurgu-acik); }
+    .kutucuk.genis > div:last-child { text-align: right; }
     .ikili { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .ikili > div { display: flex; flex-direction: column; justify-content: flex-end; }
-    input.kucuk { width: 100%; padding: 11px 12px; font-size: 1rem; border: 1px solid var(--cizgi);
+    input.kucuk, select.kucuk { width: 100%; padding: 11px 12px; font-size: 1rem; border: 1px solid var(--cizgi);
                   border-radius: 10px; background: var(--zemin); color: var(--yazi); }
     .ana-buton { width: 100%; margin-top: 20px; padding: 14px; font-size: 1rem; font-weight: 600; border: 0;
                  border-radius: 12px; background: var(--ana); color: var(--kart); cursor: pointer; }
@@ -134,15 +150,29 @@
     </div>
     <div>
       <h1>Aydeniz Ev Fiyat</h1>
-      <p>Makine öğrenmesi ile tahmini ev fiyatı</p>
+      <p>Makine öğrenmesi ile satılık ve kiralık ev fiyatı tahmini</p>
     </div>
-    <span class="rozet">R² {{ metrics.r2 }} · Lineer Regresyon</span>
+    <span class="rozet">R² satış {{ metrics.satilik.r2 }} · kira {{ metrics.kiralik.r2 }}</span>
   </header>
 
   <div class="izgara">
     <!-- SOL: GIRIS -->
     <form class="kart" id="form" method="post" action="/" novalidate>
       <h2>Ev bilgileri</h2>
+      <div class="tur-sec" role="radiogroup" aria-label="İlan türü">
+        <input type="radio" name="tur" id="tur-satilik" value="satilik" {% if form.tur != 'kiralik' %}checked{% endif %}>
+        <label for="tur-satilik">Satılık</label>
+        <input type="radio" name="tur" id="tur-kiralik" value="kiralik" {% if form.tur == 'kiralik' %}checked{% endif %}>
+        <label for="tur-kiralik">Kiralık</label>
+      </div>
+
+      <div class="sehir-kutu">
+        <label for="sehir">Şehir</label>
+        <select class="kucuk" id="sehir" name="sehir">
+          {% for s in sehirler %}<option value="{{ s }}" {% if form.sehir == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+        </select>
+      </div>
+
       <label for="alan">Brüt alan</label>
       <div class="alan-kutu">
         <input id="alan" name="alan" type="number" inputmode="decimal" step="any" min="20" max="1000"
@@ -172,7 +202,7 @@
         </div>
       </div>
       <button class="ana-buton" type="submit">Fiyatı Hesapla</button>
-      <p class="ipucu">Oda sayısı ve bina yaşı opsiyoneldir; boş bırakılırsa makul varsayılanlar kullanılır.</p>
+      <p class="ipucu">Oda sayısı ve bina yaşı isteğe bağlıdır; boş bırakılırsa makul varsayılanlar kullanılır.</p>
     </form>
 
     <!-- SAG: SONUC -->
@@ -189,8 +219,8 @@
       </div>
 
       <div id="sonuc" {% if not sonuc %}hidden{% endif %}>
-        <div class="fiyat-etiket">Tahmini piyasa değeri</div>
-        <div class="fiyat sayi" id="fiyat">{{ sonuc.fiyat_tl if sonuc else "" }}</div>
+        <div class="fiyat-etiket" id="fiyat-etiket">{% if sonuc and sonuc.tur == "kiralik" %}Tahmini aylık kira{% else %}Tahmini piyasa değeri{% endif %}</div>
+        <div class="fiyat sayi" id="fiyat">{{ (sonuc.fiyat_tl + sonuc.birim) if sonuc else "" }}</div>
         <div class="ozet" id="ozet">{{ sonuc.ozet if sonuc else "" }}</div>
 
         <div class="kutucuklar">
@@ -198,16 +228,22 @@
             <strong class="sayi" id="aralik">{% if sonuc %}{{ sonuc.alt_tl }} – {{ sonuc.ust_tl }}{% endif %}</strong></div>
           <div class="kutucuk"><div>Metrekare fiyatı</div>
             <strong class="sayi" id="m2">{{ sonuc.m2_tl if sonuc else "" }}</strong></div>
+          <div class="kutucuk genis">
+            <div><div id="diger-etiket">{{ sonuc.diger_etiket if sonuc else "" }}</div>
+              <strong class="sayi" id="diger">{{ sonuc.diger_tl if sonuc else "" }}</strong></div>
+            <div><div>Amortisman süresi</div>
+              <strong class="sayi" id="amortisman">{{ sonuc.amortisman if sonuc else "" }}</strong></div>
+          </div>
         </div>
 
         <div class="karsilastir">
-          <p id="yuzdelik-metin">{% if sonuc %}Veri setinde bu evden ucuz olanların oranı: <b>%{{ sonuc.yuzdelik }}</b>{% endif %}</p>
+          <p id="yuzdelik-metin">{% if sonuc %}{{ sonuc.sehir }} verisinde bu evden {{ 'düşük kiralı' if sonuc.tur == 'kiralik' else 'ucuz' }} olanların oranı: <b>%{{ sonuc.yuzdelik }}</b>{% endif %}</p>
           <div class="serit"><span class="imlec" id="imlec" style="left: {{ sonuc.yuzdelik if sonuc else 50 }}%"></span></div>
           <div class="serit-etiket"><span>En ucuz</span><span>En pahalı</span></div>
         </div>
 
         <div class="dokum">
-          <h3>Fiyat nasıl oluştu?</h3>
+          <h3 id="dokum-baslik">{{ "Kira nasıl oluştu?" if sonuc and sonuc.tur == "kiralik" else "Fiyat nasıl oluştu?" }}</h3>
           <div id="kalemler">
             {% if sonuc %}{% for x in sonuc.katkilar %}
             <div class="kalem">
@@ -231,8 +267,8 @@
   </div>
 
   <footer>
-    Model: <b>{{ metrics.model_adi }}</b> · R² skoru: <b>{{ metrics.r2 }}</b> ·
-    Ortalama hata (RMSE): <b>{{ rmse_tl }}</b> · {{ metrics.egitim_ornek + metrics.test_ornek }} örnek<br>
+    Model: <b>{{ metrics.model_adi }}</b> · Satılık R²: <b>{{ metrics.satilik.r2 }}</b> ·
+    Kiralık R²: <b>{{ metrics.kiralik.r2 }}</b> · {{ metrics.sehirler|length }} şehir · {{ metrics.toplam_ornek }} örnek<br>
     Temsili veri setiyle eğitilmiştir. Sonuçlar gerçek piyasa değeri değildir.
   </footer>
 </div>
@@ -241,9 +277,10 @@
 (function () {
   document.documentElement.classList.add("js");
   const $ = (id) => document.getElementById(id);
-  const form = $("form"), alan = $("alan"), kaydirici = $("kaydirici"), oda = $("oda"), yas = $("yas");
-  const GECMIS_ANAHTAR = "ev-fiyat-gecmis";
-  let istekNo = 0, bekleme = null, kayitBekleme = null, sonFiyat = 0;
+  const form = $("form"), alan = $("alan"), kaydirici = $("kaydirici"), oda = $("oda"), yas = $("yas"), sehir = $("sehir");
+  const tur = () => form.querySelector("input[name=tur]:checked").value;
+  const GECMIS_ANAHTAR = "ev-fiyat-gecmis-v2";
+  let istekNo = 0, bekleme = null, kayitBekleme = null, sonFiyat = 0, sonKira = false;
 
   // --- Anlik hesaplama ---
   function planla(gecikme = 250) {
@@ -257,7 +294,7 @@
     try {
       const yanit = await fetch("/api/tahmin", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ alan: alan.value, oda: oda.value, yas: yas.value })
+        body: JSON.stringify({ alan: alan.value, oda: oda.value, yas: yas.value, sehir: sehir.value, tur: tur() })
       });
       const veri = await yanit.json();
       if (no !== istekNo) return;  // Eski istegin cevabi geldiyse yoksay
@@ -280,13 +317,21 @@
 
   function ciz(s, notlar) {
     durum("sonuc");
-    sayac($("fiyat"), sonFiyat, s.fiyat);
+    const kira = s.tur === "kiralik";
+    if (kira !== sonKira) sonFiyat = 0;  // Satilik <-> kiralik geciste animasyonu sifirdan baslat
+    sonKira = kira;
+    $("fiyat-etiket").textContent = kira ? "Tahmini aylık kira" : "Tahmini piyasa değeri";
+    $("dokum-baslik").textContent = kira ? "Kira nasıl oluştu?" : "Fiyat nasıl oluştu?";
+    sayac($("fiyat"), sonFiyat, s.fiyat, s.birim);
     sonFiyat = s.fiyat;
+    $("diger-etiket").textContent = s.diger_etiket;
+    $("diger").textContent = s.diger_tl;
+    $("amortisman").textContent = s.amortisman;
     $("ozet").textContent = s.ozet;
     $("aralik").textContent = s.alt_tl + " – " + s.ust_tl;
     $("m2").textContent = s.m2_tl;
     const y = $("yuzdelik-metin");
-    y.replaceChildren("Veri setinde bu evden ucuz olanların oranı: ", Object.assign(document.createElement("b"), { textContent: "%" + s.yuzdelik }));
+    y.replaceChildren(s.sehir + " verisinde bu evden " + (kira ? "düşük kiralı" : "ucuz") + " olanların oranı: ", Object.assign(document.createElement("b"), { textContent: "%" + s.yuzdelik }));
     $("imlec").style.left = Math.min(Math.max(s.yuzdelik, 2), 98) + "%";
 
     $("kalemler").replaceChildren(...s.katkilar.map((x) => {
@@ -305,12 +350,12 @@
 
   // Fiyat rakaminin yumusak gecisle degismesi
   const bicim = new Intl.NumberFormat("tr-TR");
-  function sayac(el, bas, son) {
+  function sayac(el, bas, son, birim) {
     const sure = 450, t0 = performance.now();
-    if (!bas || matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = bicim.format(son) + " TL"; return; }
+    if (!bas || matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = bicim.format(son) + " TL" + birim; return; }
     (function adim(t) {
       const p = Math.min((t - t0) / sure, 1), e = 1 - Math.pow(1 - p, 3);
-      el.textContent = bicim.format(Math.round(bas + (son - bas) * e)) + " TL";
+      el.textContent = bicim.format(Math.round(bas + (son - bas) * e)) + " TL" + birim;
       if (p < 1) requestAnimationFrame(adim);
     })(t0);
   }
@@ -324,6 +369,8 @@
   kaydirici.addEventListener("input", () => { alan.value = kaydirici.value; planla(120); });
   oda.addEventListener("input", () => planla());
   yas.addEventListener("input", () => planla());
+  sehir.addEventListener("change", () => hesapla());
+  form.querySelectorAll("input[name=tur]").forEach((r) => r.addEventListener("change", () => hesapla()));
   form.addEventListener("submit", (e) => { e.preventDefault(); hesapla(); });
   document.querySelectorAll(".hazir button").forEach((b) => b.addEventListener("click", () => {
     alan.value = b.dataset.alan; oda.value = b.dataset.oda; kaydirici.value = b.dataset.alan; hesapla();
@@ -333,9 +380,10 @@
   function gecmisOku() { try { return JSON.parse(localStorage.getItem(GECMIS_ANAHTAR)) || []; } catch (e) { return []; } }
   function gecmisYaz(l) { try { localStorage.setItem(GECMIS_ANAHTAR, JSON.stringify(l)); } catch (e) {} }
   function gecmiseEkle(s) {
-    const anahtar = s.alan + "|" + s.oda + "|" + s.yas;
+    const anahtar = [s.tur, s.sehir, s.alan, s.oda, s.yas].join("|");
     const liste = gecmisOku().filter((x) => x.anahtar !== anahtar);
-    liste.unshift({ anahtar, alan: s.alan, oda: s.oda, yas: s.yas, ozet: s.ozet, fiyat_tl: s.fiyat_tl });
+    liste.unshift({ anahtar, tur: s.tur, sehir: s.sehir, alan: s.alan, oda: s.oda, yas: s.yas,
+                    ozet: s.tur_ad + " · " + s.ozet, fiyat_tl: s.fiyat_tl + s.birim });
     gecmisYaz(liste.slice(0, 5)); gecmisCiz();
   }
   function gecmisCiz() {
@@ -347,7 +395,8 @@
       b.append(Object.assign(document.createElement("span"), { textContent: x.ozet }),
                Object.assign(document.createElement("span"), { textContent: x.fiyat_tl }));
       b.addEventListener("click", () => {
-        alan.value = x.alan; oda.value = x.oda; yas.value = x.yas;
+        alan.value = x.alan; oda.value = x.oda; yas.value = x.yas; sehir.value = x.sehir;
+        $("tur-" + x.tur).checked = true;
         kaydirici.value = Math.min(Math.max(x.alan, 20), 400); hesapla();
       });
       li.append(b); return li;

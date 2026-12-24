@@ -1,6 +1,6 @@
 # 🏠 Aydeniz Ev Fiyat: Ev Fiyatı Tahmini
 
-Evin alanı (m²) girildiğinde **makine öğrenmesi** ile tahmini fiyatı TL cinsinden gösteren tek sayfalık web uygulaması.
+Şehir, ilan türü (**satılık / kiralık**) ve evin alanı (m²) girildiğinde **makine öğrenmesi** ile tahmini satış fiyatını veya aylık kirayı TL cinsinden gösteren tek sayfalık web uygulaması.
 Uygulama **Docker** imajı olarak paketlenip **Render** bulut platformunda yayınlanmıştır.
 
 **🔗 Canlı adres:** https://aydenizevfiyat.onrender.com
@@ -11,11 +11,14 @@ Uygulama **Docker** imajı olarak paketlenip **Render** bulut platformunda yayı
 
 ## Özellikler
 
-- Zorunlu tek girdi: **alan (m²)**. Oda sayısı ve bina yaşı isteğe bağlıdır; boş bırakılırsa makul varsayılanlar kullanılır.
+- **Satılık / Kiralık** seçimi: satılıkta tahmini piyasa değeri, kiralıkta tahmini **aylık kira**
+- **6 şehir:** İstanbul, İzmir, Antalya, Ankara, Bursa, Konya. Seçilen şehre göre m² fiyatı değişir
+- Zorunlu tek sayısal girdi: **alan (m²)**. Oda sayısı ve bina yaşı isteğe bağlıdır; boş bırakılırsa makul varsayılanlar kullanılır.
+- Aynı evin kira ↔ satış karşılığı ve **amortisman süresi** (satış fiyatı ÷ yıllık kira)
 - Yazarken **anlık hesaplama**, kaydırıcı ve hazır **1+1 / 2+1 / 3+1 / 4+1** seçenekleri
-- **%90 olası fiyat aralığı** (modelin hata payından hesaplanır)
+- **%90 olası fiyat aralığı** (seçilen şehirdeki hata payından hesaplanır)
 - **"Fiyat nasıl oluştu?"** dökümü: her özelliğin fiyata katkısı
-- Veri setindeki diğer evlerle karşılaştırma
+- Aynı şehirdeki diğer evlerle karşılaştırma
 - Negatif, boş, sayı olmayan ve aşırı uç değerler için Türkçe uyarılar
 - Son 5 hesaplama, karanlık mod ve mobil uyumlu tasarım
 
@@ -58,18 +61,29 @@ ev-fiyat-tahmin/
 
 ## Model
 
-- **Veri:** Türkiye konut piyasasına kabaca benzeyen **300 örneklik temsili (sentetik) veri seti**. Sabit `seed=42` ile her seferinde aynı veri üretilir.
-  Fiyat ≈ 40.000 TL × m² + 150.000 TL × oda − 45.000 TL × bina yaşı + 500.000 TL + rastgele gürültü
-- **Özellikler:** `alan_m2`, `oda_sayisi`, `bina_yasi`
-- **Algoritma:** Lineer Regresyon (en küçük kareler yöntemi)
-- **Değerlendirme:** %80 eğitim (240 örnek) / %20 test (60 örnek)
+- **Veri:** 6 şehir × 100 ev = **600 örneklik temsili (sentetik) veri seti**. Her ev için hem satış fiyatı hem aylık kira üretilir. Sabit `seed=42` ile her seferinde aynı veri üretilir.
+  - Satış ≈ şehrin m² fiyatı × m² + 150.000 TL × oda − 45.000 TL × bina yaşı + 500.000 TL (±%7 gürültü)
+  - Kira ≈ şehrin m² kirası × m² + 1.500 TL × oda − 120 TL × bina yaşı + 2.000 TL (±%7 gürültü)
 
-| Metrik | Değer |
-|---|---|
-| R² (test) | **0.97** |
-| RMSE (test) | **462.427 TL** |
+| Şehir | m² satış (temsili) | m² aylık kira (temsili) |
+|---|---|---|
+| İstanbul | 62.000 TL | 330 TL |
+| İzmir | 50.000 TL | 270 TL |
+| Antalya | 47.000 TL | 260 TL |
+| Ankara | 36.000 TL | 210 TL |
+| Bursa | 33.000 TL | 190 TL |
+| Konya | 25.000 TL | 150 TL |
 
-Öğrenilen katsayılar: m² başına ≈ +41.472 TL, oda başına ≈ +93.197 TL, bina yaşı başına ≈ −50.363 TL.
+- **İki ayrı model:** satılık fiyat ve aylık kira için birer Lineer Regresyon
+- **Özellikler:** her şehir için ayrı alan sütunu (`alan_İstanbul`, `alan_Ankara`, …), `oda_sayisi`, `bina_yasi`. Böylece her şehrin kendi m² katsayısı öğrenilir ve model yine tek bir doğrusal denklem olarak kalır.
+- **Değerlendirme:** %80 eğitim (480 örnek) / %20 test (120 örnek)
+
+| Metrik | Satılık | Kiralık |
+|---|---|---|
+| R² (test) | **0.975** | **0.977** |
+| RMSE (test) | **613.288 TL** | **3.075 TL / ay** |
+
+Öğrenilen m² katsayıları (satış): İstanbul ≈ 61.991 TL, Konya ≈ 24.981 TL. Oda başına ≈ +141.401 TL, bina yaşı başına ≈ −45.127 TL.
 
 > ⚠️ Model temsili veriyle eğitilmiştir; sonuçlar gerçek piyasa değeri değildir.
 
@@ -105,5 +119,5 @@ docker run --rm -e PORT=5050 -p 5050:5050 ev-fiyat-tahmin
 
 ```bash
 curl -X POST https://aydenizevfiyat.onrender.com/api/tahmin \
-     -H "Content-Type: application/json" -d '{"alan": 120}'
+     -H "Content-Type: application/json" -d '{"alan": 120, "sehir": "Ankara", "tur": "kiralik"}'
 ```
