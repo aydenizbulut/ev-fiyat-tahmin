@@ -3,7 +3,7 @@
 Evin alanı (m²) girildiğinde **makine öğrenmesi** ile tahmini fiyatı TL cinsinden gösteren tek sayfalık web uygulaması.
 Uygulama **Docker** imajı olarak paketlenip **Render** bulut platformunda yayınlanmıştır.
 
-**🔗 Canlı adres:** https://ev-fiyat-tahmin-s1d6.onrender.com
+**🔗 Canlı adres:** https://aydenizevfiyat.onrender.com
 
 > Ücretsiz sunucu 15 dakika kullanılmazsa uykuya geçer; ilk açılış 50 saniye kadar sürebilir.
 
@@ -104,6 +104,6 @@ docker run --rm -e PORT=5050 -p 5050:5050 ev-fiyat-tahmin
 | `/health` | GET | Sağlık kontrolü |
 
 ```bash
-curl -X POST https://ev-fiyat-tahmin-s1d6.onrender.com/api/tahmin \
+curl -X POST https://aydenizevfiyat.onrender.com/api/tahmin \
      -H "Content-Type: application/json" -d '{"alan": 120}'
 ```
